@@ -2,6 +2,12 @@
 
 All notable changes to the "gpt-token-counter" extension will be documented in this file.
 
+## [1.5.4]
+
+### Changed
+- Token highlighting stripes only the selection. With nothing selected the editor stays clean (the status bar still counts the whole file); select all to see the whole file's tokens.
+- Highlighting is on by default and the on/off choice is remembered across restarts, so selecting text is all it takes to see its tokens.
+
 ## [1.5.3]
 
 ### Changed

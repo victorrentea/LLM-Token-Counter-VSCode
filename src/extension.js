@@ -26,6 +26,7 @@ const HF_SAFE_ID_HASH_LENGTH = 12;
 
 const HIGHLIGHT_EVEN_KEY = 'highlightEvenColor';
 const HIGHLIGHT_ODD_KEY = 'highlightOddColor';
+const HIGHLIGHT_ENABLED_KEY = 'highlightEnabled';
 const NON_HIGHLIGHT_SCHEMES = new Set([
     'output',
     'vscode-output',
@@ -677,7 +678,9 @@ function activate(context) {
 
     let currentProvider = getDefaultProviderFromConfig();
     let currentFamilyName = MODEL_FAMILIES[currentProvider];
-    let highlightEnabled = false;
+    // On by default and remembered: highlighting only ever stripes the selection, so it is
+    // harmless while nothing is selected, and selecting text is all it takes to see its tokens.
+    let highlightEnabled = context.globalState.get(HIGHLIGHT_ENABLED_KEY, true);
     // Tracks the last (document uri, HF model) pair we warned about for round-trip
     // misalignment so we don't spam the dev console on every keystroke.
     let lastHfHighlightWarnKey = null;
@@ -856,13 +859,13 @@ function activate(context) {
         } else if (highlightEnabled) {
             applyAppearance(
                 '$(paintcan)',
-                'Token highlighting is on. Click to turn it off.',
+                'Token highlighting is on: select text to see its tokens. Click to turn it off.',
                 new vscode.ThemeColor('statusBarItem.prominentForeground')
             );
         } else {
             applyAppearance(
                 '$(symbol-color)',
-                'Token highlighting is off. Click to turn it on.',
+                'Token highlighting is off. Click to turn it on, then select text to see its tokens.',
                 undefined
             );
         }
@@ -1111,10 +1114,10 @@ function activate(context) {
             void beginHuggingfaceLoad();
         }
 
-        if (highlightEnabled && !tokenizerState.supportsHighlight && provider !== 'huggingface') {
-            highlightEnabled = false;
+        // The preference survives a family without boundaries: the $(circle-slash) icon says
+        // highlighting is unavailable, and it comes back on its own with a precise family.
+        if (!tokenizerState.supportsHighlight && provider !== 'huggingface') {
             clearTokenHighlights();
-            vscode.window.showInformationMessage('Token highlighting disabled because the selected model family does not expose precise token boundaries.');
         }
 
         updateHighlightStatusBar();
@@ -1298,7 +1301,9 @@ function activate(context) {
         renderStatusBar();
         statusBar.show();
 
-        if (highlightEnabled) {
+        // Only a selection gets striped: a whole file of alternating tokens is a zebra nobody
+        // can read. Select all (⌘A) to see the whole file's tokens.
+        if (highlightEnabled && !selection.isEmpty) {
             if (!tokenizerState.supportsHighlight) {
                 clearTokenHighlights(editor);
             } else if (tokenizationResult && tokenizationResult.kind === 'huggingface') {
@@ -1467,6 +1472,7 @@ function activate(context) {
         if (!highlightEnabled) {
             clearTokenHighlights();
         }
+        void context.globalState.update(HIGHLIGHT_ENABLED_KEY, highlightEnabled);
 
         updateHighlightStatusBar();
         scheduleUpdateTokenCount();
