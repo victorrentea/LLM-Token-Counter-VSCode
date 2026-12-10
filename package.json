@@ -2,7 +2,7 @@
   "name": "gpt-token-counter-live",
   "displayName": "Live LLM Token Counter (Victor fork)",
   "description": "Live token counts and token-boundary highlighting for GPT, Claude, Gemini, and HuggingFace tokenizers.",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "publisher": "victorrentea",
   "author": {
     "name": "BedirT"

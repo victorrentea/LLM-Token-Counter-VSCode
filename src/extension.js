@@ -694,16 +694,20 @@ function activate(context) {
         const visible = editor.visibleRanges;
         const first = visible.length ? visible[0].start.line : 0;
         const last = visible.length ? visible[visible.length - 1].end.line : editor.document.lineCount - 1;
-        const side = selectionBubble.placement(active.line, selection.isReversed, first, last);
+        const onScreen = visible.some(range => range.start.line <= active.line && active.line <= range.end.line);
+        const side = selectionBubble.placement(active.line, selection.isReversed, first, last, onScreen);
         const { file, width, height } = selectionBubble.bubbleFile(bubbleDir, selectionBubble.formatTokens(tokenCount));
+        const anchor = side === 'center'
+            ? new vscode.Position(Math.floor((first + last) / 2), 0)
+            : active;
         editor.setDecorations(bubbleDecoration, [{
-            range: new vscode.Range(active, active),
+            range: new vscode.Range(anchor, anchor),
             renderOptions: {
                 before: {
                     contentIconPath: vscode.Uri.file(file),
                     width: `${width}px`,
                     height: `${height}px`,
-                    textDecoration: selectionBubble.bubbleCss(side)
+                    textDecoration: selectionBubble.bubbleCss(side, width)
                 }
             }
         }]);

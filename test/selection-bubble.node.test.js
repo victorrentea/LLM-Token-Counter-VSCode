@@ -31,3 +31,9 @@ test('bubble svg holds the label and widens with it', () => {
     assert.match(a.svg, />11 tok<\/text>/);
     assert.ok(b.width > a.width);
 });
+
+test('placement centers the bubble when the cursor is off screen', () => {
+    assert.strictEqual(placement(100, false, 0, 40), 'center');
+    assert.strictEqual(placement(3, true, 10, 40), 'center');
+    assert.strictEqual(placement(20, false, 0, 40, false), 'center'); // inside a fold
+});
