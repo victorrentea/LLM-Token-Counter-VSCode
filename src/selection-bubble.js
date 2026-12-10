@@ -4,7 +4,9 @@
 // It sits on the line next to the cursor, outside the selection: below when the selection
 // was made downward (the cursor is at its end), above when made upward. Near the top or the
 // bottom of the viewport it flips, so it never ends up off screen. When the cursor is off
-// screen altogether (selected, then scrolled away), it sits in the middle of the editor.
+// screen altogether (selected, then scrolled away), or the selection covers the whole screen,
+// placement() says 'center' and extension.js hands the count to a large HUD that the
+// victor-vsc workbench patch keeps fixed in the middle of the editor.
 //
 // Rendering: a zero-width `before` attachment at the cursor whose CSS is pushed out of the
 // line with `position: absolute` (through the `textDecoration` value, the only free-form CSS a
@@ -90,17 +92,8 @@ function bubbleFile(dir, label) {
     return { file, width, height };
 }
 
-/**
- * The `textDecoration` hack that lifts the attachment out of the line onto its neighbour.
- * 'center' is anchored at the start of the middle visible line: the extension API gives no
- * pixel width of the editor, and the `.view-line` box is far wider than the screen, so the
- * horizontal middle is estimated from the window width, with the editor text starting at
- * about 30% of it (sidebar + gutter), i.e. (100vw - 30vw) / 2 = 35vw from the text's left.
- */
-function bubbleCss(side, width = 0) {
-    if (side === 'center') {
-        return `none; position: absolute; top: 50%; left: calc(35vw - ${Math.round(width / 2)}px); transform: translateY(-50%); z-index: 20; pointer-events: none; line-height: 0;`;
-    }
+/** The `textDecoration` hack that lifts the attachment out of the line onto its neighbour. */
+function bubbleCss(side) {
     const vertical = side === 'below' ? 'top: calc(100% + 1px)' : 'bottom: calc(100% + 1px)';
     return `none; position: absolute; ${vertical}; z-index: 20; pointer-events: none; line-height: 0;`;
 }

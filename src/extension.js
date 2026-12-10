@@ -682,10 +682,20 @@ function activate(context) {
     const bubbleDir = context.globalStorageUri.fsPath;
     context.subscriptions.push(bubbleDecoration);
 
+    // Cursor off screen, or the selection covers the whole screen: then the count is not
+    // drawn in the text (it would ride along with the scroll and jump between wrapped rows)
+    // but handed to the workbench patch of victor-vsc (vscode-patch/workbench.js), which
+    // keeps a large HUD fixed in the middle of the editor. The channel is the text of a
+    // hidden status bar entry with this id; workbench.css hides it.
+    const hud = vscode.window.createStatusBarItem('hud', vscode.StatusBarAlignment.Right, -1000);
+    hud.name = 'LLM Token Counter HUD';
+    context.subscriptions.push(hud);
+
     function clearBubble(editor = vscode.window.activeTextEditor) {
         if (editor) {
             editor.setDecorations(bubbleDecoration, []);
         }
+        hud.hide();
     }
 
     function showBubble(editor, tokenCount) {
@@ -695,19 +705,25 @@ function activate(context) {
         const first = visible.length ? visible[0].start.line : 0;
         const last = visible.length ? visible[visible.length - 1].end.line : editor.document.lineCount - 1;
         const onScreen = visible.some(range => range.start.line <= active.line && active.line <= range.end.line);
-        const side = selectionBubble.placement(active.line, selection.isReversed, first, last, onScreen);
-        const { file, width, height } = selectionBubble.bubbleFile(bubbleDir, selectionBubble.formatTokens(tokenCount));
-        const anchor = side === 'center'
-            ? new vscode.Position(Math.floor((first + last) / 2), 0)
-            : active;
+        const coversScreen = selection.start.line <= first && selection.end.line >= last;
+        const side = selectionBubble.placement(active.line, selection.isReversed, first, last, onScreen && !coversScreen);
+        const label = selectionBubble.formatTokens(tokenCount);
+        if (side === 'center') {
+            editor.setDecorations(bubbleDecoration, []);
+            hud.text = label;
+            hud.show();
+            return;
+        }
+        hud.hide();
+        const { file, width, height } = selectionBubble.bubbleFile(bubbleDir, label);
         editor.setDecorations(bubbleDecoration, [{
-            range: new vscode.Range(anchor, anchor),
+            range: new vscode.Range(active, active),
             renderOptions: {
                 before: {
                     contentIconPath: vscode.Uri.file(file),
                     width: `${width}px`,
                     height: `${height}px`,
-                    textDecoration: selectionBubble.bubbleCss(side, width)
+                    textDecoration: selectionBubble.bubbleCss(side)
                 }
             }
         }]);
