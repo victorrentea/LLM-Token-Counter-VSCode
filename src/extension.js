@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { encoding_for_model, get_encoding } = require('tiktoken');
 const { countTokens, getTokenizer } = require('@anthropic-ai/tokenizer');
+const selectionBubble = require('./selection-bubble');
 const { Tokenizer: HuggingfaceTokenizer } = require('@huggingface/tokenizers');
 const { minimatch } = require('minimatch');
 
@@ -676,6 +677,38 @@ function activate(context) {
 
     let tokenDecorations = createTokenDecorationTypes();
 
+    // The token count of the selection, in a bubble next to the cursor (see selection-bubble.js).
+    const bubbleDecoration = vscode.window.createTextEditorDecorationType({});
+    const bubbleDir = context.globalStorageUri.fsPath;
+    context.subscriptions.push(bubbleDecoration);
+
+    function clearBubble(editor = vscode.window.activeTextEditor) {
+        if (editor) {
+            editor.setDecorations(bubbleDecoration, []);
+        }
+    }
+
+    function showBubble(editor, tokenCount) {
+        const selection = editor.selection;
+        const active = selection.active;
+        const visible = editor.visibleRanges;
+        const first = visible.length ? visible[0].start.line : 0;
+        const last = visible.length ? visible[visible.length - 1].end.line : editor.document.lineCount - 1;
+        const side = selectionBubble.placement(active.line, selection.isReversed, first, last);
+        const { file, width, height } = selectionBubble.bubbleFile(bubbleDir, selectionBubble.formatTokens(tokenCount));
+        editor.setDecorations(bubbleDecoration, [{
+            range: new vscode.Range(active, active),
+            renderOptions: {
+                before: {
+                    contentIconPath: vscode.Uri.file(file),
+                    width: `${width}px`,
+                    height: `${height}px`,
+                    textDecoration: selectionBubble.bubbleCss(side)
+                }
+            }
+        }]);
+    }
+
     let currentProvider = getDefaultProviderFromConfig();
     let currentFamilyName = MODEL_FAMILIES[currentProvider];
     // On by default and remembered: highlighting only ever stripes the selection, so it is
@@ -1277,12 +1310,14 @@ function activate(context) {
         if (!isHighlightableEditor(editor)) {
             statusBar.hide();
             clearTokenHighlights(editor);
+            clearBubble(editor);
             return;
         }
 
         if (!matchesEnabledFilePatterns(editor)) {
             statusBar.hide();
             clearTokenHighlights(editor);
+            clearBubble(editor);
             return;
         }
 
@@ -1300,6 +1335,12 @@ function activate(context) {
         });
         renderStatusBar();
         statusBar.show();
+
+        if (selection.isEmpty) {
+            clearBubble(editor);
+        } else {
+            showBubble(editor, tokenCount);
+        }
 
         // Only a selection gets striped: a whole file of alternating tokens is a zebra nobody
         // can read. Select all (⌘A) to see the whole file's tokens.
@@ -1321,6 +1362,12 @@ function activate(context) {
     const scheduleUpdateTokenCount = () => { void updateTokenCount(); };
 
     vscode.window.onDidChangeTextEditorSelection(scheduleUpdateTokenCount, null, context.subscriptions);
+    // Scrolling can push the cursor to a viewport edge, where the bubble has to flip.
+    vscode.window.onDidChangeTextEditorVisibleRanges(event => {
+        if (event.textEditor === vscode.window.activeTextEditor && !event.textEditor.selection.isEmpty) {
+            scheduleUpdateTokenCount();
+        }
+    }, null, context.subscriptions);
     vscode.window.onDidChangeActiveTextEditor(scheduleUpdateTokenCount, null, context.subscriptions);
     vscode.workspace.onDidChangeTextDocument(scheduleUpdateTokenCount, null, context.subscriptions);
 
