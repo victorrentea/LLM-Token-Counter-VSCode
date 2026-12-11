@@ -11,6 +11,22 @@ const { minimatch } = require('minimatch');
 const CONFIG_SECTION = 'gpt-token-counter-live';
 const DEFAULT_EVEN_COLOR = '#B8D4FF';
 const DEFAULT_ODD_COLOR = '#FFE0A6';
+// Dark themes: two close shades of blue, a darker and a lighter one, so the stripes read
+// as a selection and not as a highlighter; the text keeps its own (light) colour instead of
+// being inverted to near-black.
+const DARK_EVEN_COLOR = '#1E3A6E';
+const DARK_ODD_COLOR = '#2A5190';
+
+function isDarkTheme() {
+    const kind = vscode.window.activeColorTheme.kind;
+    return kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
+}
+
+function defaultHighlightColors() {
+    return isDarkTheme()
+        ? { even: DARK_EVEN_COLOR, odd: DARK_ODD_COLOR }
+        : { even: DEFAULT_EVEN_COLOR, odd: DEFAULT_ODD_COLOR };
+}
 const DEFAULT_STATUS_TEMPLATE = 'Token Count: {count} ({family})';
 
 const MODEL_FAMILIES = {
@@ -283,8 +299,9 @@ function loadHighlightColors(context) {
         }
     }
 
-    const resolvedEven = evenStored !== undefined && evenStored !== null ? evenStored : DEFAULT_EVEN_COLOR;
-    const resolvedOdd = oddStored !== undefined && oddStored !== null ? oddStored : DEFAULT_ODD_COLOR;
+    const defaults = defaultHighlightColors();
+    const resolvedEven = evenStored !== undefined && evenStored !== null ? evenStored : defaults.even;
+    const resolvedOdd = oddStored !== undefined && oddStored !== null ? oddStored : defaults.odd;
 
     highlightColors = {
         even: sanitizeColorSetting(resolvedEven, DEFAULT_EVEN_COLOR),
@@ -367,8 +384,11 @@ function applyStatusBarTemplate(template, data) {
 }
 
 function createTokenDecorationTypes() {
-    const evenTextColor = textColorForBackground(highlightColors.even);
-    const oddTextColor = textColorForBackground(highlightColors.odd);
+    // On a dark theme a dark stripe leaves the text alone (white stays white, syntax colours
+    // stay); only a light stripe needs the text forced dark to stay readable.
+    const keepText = (hex) => isDarkTheme() && textColorForBackground(hex) === '#FFFFFF';
+    const evenTextColor = keepText(highlightColors.even) ? undefined : textColorForBackground(highlightColors.even);
+    const oddTextColor = keepText(highlightColors.odd) ? undefined : textColorForBackground(highlightColors.odd);
     const evenBackground = hexToCssColor(highlightColors.even);
     const oddBackground = hexToCssColor(highlightColors.odd);
 
@@ -1380,6 +1400,13 @@ function activate(context) {
     }
 
     const scheduleUpdateTokenCount = () => { void updateTokenCount(); };
+
+    // The default stripes depend on the theme kind (light vs dark), so redraw them on a switch.
+    context.subscriptions.push(vscode.window.onDidChangeActiveColorTheme(() => {
+        loadHighlightColors(context);
+        refreshTokenDecorations();
+        scheduleUpdateTokenCount();
+    }));
 
     vscode.window.onDidChangeTextEditorSelection(scheduleUpdateTokenCount, null, context.subscriptions);
     // Scrolling can push the cursor to a viewport edge, where the bubble has to flip.
